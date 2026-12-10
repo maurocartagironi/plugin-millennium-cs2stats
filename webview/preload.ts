@@ -76,13 +76,18 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
 
 /* ---------- Colores como en CS2 / FACEIT ---------- */
 
-/** Tramo de Premier: 1 gris ... 7 dorado */
-function premierTier(rating: number) {
-	return Math.min(7, Math.floor(rating / 5000) + 1);
-}
-
-/** Imágenes de rango que el usuario exportó de su CS2 (tramo → data URI) */
+/** Imágenes que el usuario exportó de su CS2: bg (fondo) y none (sin rating) */
 let premierImages: Record<string, string> = {};
+
+const safeSvg = (v: string | undefined) => (v && /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(v) ? v : null);
+
+/** Insignia sin rating ("---") */
+function premierNoneHtml() {
+	const none = safeSvg(premierImages.none);
+	return none
+		? `<div class="cs2ps-pr cs2ps-pr-none" style="background-image:url('${none}')"></div>`
+		: `<div class="cs2ps-premier" style="color:#8f98a0">---</div>`;
+}
 
 function premierColor(rating: number) {
 	if (rating >= 30000) return '#fdd835'; // dorado
@@ -160,12 +165,15 @@ function injectStyles() {
 		#${BOX_ID} .cs2ps-peak { display: inline-flex; align-items: center; gap: 6px; margin-top: 5px; padding: 2px 8px 2px 6px;
 			background: rgba(255, 255, 255, 0.05); border-radius: 10px; }
 		#${BOX_ID} .cs2ps-peak-label { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: #8f98a0; }
-		#${BOX_ID} .cs2ps-premier-img { flex: none; min-width: 96px; height: 34px; padding: 0 14px; box-sizing: border-box;
-			display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: bold; font-style: italic;
-			background: center / 100% 100% no-repeat; text-shadow: 0 1px 2px #000a; }
-		#${BOX_ID} .cs2ps-premier-img small { font-size: 14px; }
-		#${BOX_ID} .cs2ps-premier-img.mini { min-width: 58px; height: 20px; padding: 0 8px; font-size: 12px; }
-		#${BOX_ID} .cs2ps-premier-img.mini small { font-size: 9px; }
+		#${BOX_ID} .cs2ps-pr { position: relative; flex: none; width: 94px; height: 34px; font-size: 17px; }
+		#${BOX_ID} .cs2ps-pr.mini { width: 56px; height: 20px; font-size: 10px; }
+		#${BOX_ID} .cs2ps-pr-none { background: center / 100% 100% no-repeat; }
+		#${BOX_ID} .cs2ps-pr-img, #${BOX_ID} .cs2ps-pr-tint { position: absolute; inset: 0; background-size: 100% 100%;
+			-webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
+		#${BOX_ID} .cs2ps-pr-tint { background-color: var(--c); mix-blend-mode: color; }
+		#${BOX_ID} .cs2ps-pr-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+			padding-left: 12%; font-weight: bold; font-style: italic; color: color-mix(in srgb, var(--c) 30%, white); text-shadow: 0 1px 3px #000e; }
+		#${BOX_ID} .cs2ps-pr-num small { font-size: 0.72em; }
 		#${BOX_ID} .cs2ps-premier.mini { font-size: 12px; line-height: 17px; padding: 0 7px; }
 		#${BOX_ID} .cs2ps-premier.mini small { font-size: 9px; }
 		#${BOX_ID} .cs2ps-level-img.mini { width: 18px; height: 18px; }
@@ -185,10 +193,13 @@ function premierHtml(rating: number, mini = false) {
 	const s = num(rating);
 	const cut = s.lastIndexOf(',');
 	const pretty = cut > 0 ? `${s.slice(0, cut)}<small>${s.slice(cut)}</small>` : s;
-	const img = premierImages[String(premierTier(rating))];
-	if (img && /^data:image\/(png|webp|svg\+xml|jpeg);base64,[A-Za-z0-9+/=]+$/.test(img)) {
-		// Imagen del propio CS2 del usuario detrás del número
-		return `<div class="cs2ps-premier-img${mini ? ' mini' : ''}" style="color:${premierColor(rating)};background-image:url('${img}')">${pretty}</div>`;
+	const bg = safeSvg(premierImages.bg);
+	if (bg) {
+		// Fondo del propio CS2 del usuario, pintado con el color del tramo
+		return `<div class="cs2ps-pr${mini ? ' mini' : ''}" style="--c:${premierColor(rating)}">
+			<div class="cs2ps-pr-img" style="background-image:url('${bg}')"></div>
+			<div class="cs2ps-pr-tint" style="-webkit-mask-image:url('${bg}');mask-image:url('${bg}')"></div>
+			<span class="cs2ps-pr-num">${pretty}</span></div>`;
 	}
 	return `<div class="cs2ps-premier${mini ? ' mini' : ''}" style="color:${premierColor(rating)}">${pretty}</div>`;
 }
@@ -237,7 +248,7 @@ function renderPremier(steamid: string, leetify: Wrapped<LeetifyProfile>) {
 	].filter(Boolean).join(' · ');
 
 	return `<div class="cs2ps-card">
-		${rating ? premierHtml(rating) : `<div class="cs2ps-premier" style="color:#8f98a0">---</div>`}
+		${rating ? premierHtml(rating) : premierNoneHtml()}
 		<div class="cs2ps-main">
 			<div class="cs2ps-label">Premier</div>
 			<div class="cs2ps-sub">${rating ? '' : 'Sin rating esta temporada · '}${sub}</div>

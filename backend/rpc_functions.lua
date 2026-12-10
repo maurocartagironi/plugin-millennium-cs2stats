@@ -150,10 +150,11 @@ function getLeetify(steamid)
     return string.format('{"status":0,"body":null,"error":%s}', json_str("error interno"))
 end
 
--- Imágenes de rango de Premier tomadas de la instalación de CS2 del usuario.
--- El plugin no incluye imágenes de Valve: el usuario las exporta de sus archivos
--- del juego a una carpeta y las nombra premier-1 ... premier-7 (de gris a dorado).
-local RANK_EXTS = { png = "image/png", webp = "image/webp", svg = "image/svg+xml", jpg = "image/jpeg" }
+-- Fondo del rating de Premier tomado de la instalación de CS2 del usuario.
+-- El plugin no incluye imágenes de Valve: el usuario exporta de sus archivos del
+-- juego premier_rating_bg_large.svg (y opcionalmente premier_rating_bg_large_none.svg)
+-- a una carpeta. El fondo es gris y el plugin lo pinta con el color de cada tramo.
+local RANK_FILES = { bg = "premier_rating_bg_large.svg", none = "premier_rating_bg_large_none.svg" }
 local rank_images_cache = nil
 
 local function default_ranks_folder()
@@ -172,16 +173,13 @@ local function load_rank_images()
     local folder = ranks_folder()
     local parts, found = {}, 0
     if folder ~= "" and fs.is_directory(folder) then
-        for tier = 1, 7 do
-            for ext, mime in pairs(RANK_EXTS) do
-                local path = folder .. "/premier-" .. tier .. "." .. ext
-                if fs.is_file(path) then
-                    local data = utils.read_file(path)
-                    if data and #data > 0 and #data < 512 * 1024 then
-                        table.insert(parts, string.format('"%d":"data:%s;base64,%s"', tier, mime, utils.base64_encode(data)))
-                        found = found + 1
-                    end
-                    break
+        for key, file in pairs(RANK_FILES) do
+            local path = folder .. "/" .. file
+            if fs.is_file(path) then
+                local data = utils.read_file(path)
+                if data and #data > 0 and #data < 256 * 1024 then
+                    table.insert(parts, string.format('"%s":"data:image/svg+xml;base64,%s"', key, utils.base64_encode(data)))
+                    found = found + 1
                 end
             end
         end

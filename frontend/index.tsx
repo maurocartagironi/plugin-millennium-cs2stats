@@ -87,13 +87,13 @@ const RanksFolder = () => {
 	const apply = async () => {
 		const r = parse<{ folder: string; premier: Record<string, string> }>(await backend.setRanksFolder(text));
 		const n = Object.keys(r.premier ?? {}).length;
-		setStatus(n ? `${n} de 7 imágenes encontradas` : 'No se encontraron imágenes');
+		setStatus(n ? `${n} de 2 imágenes encontradas` : 'No se encontraron imágenes');
 	};
 
 	return (
 		<Field
 			label="Imágenes de rango de Premier (opcional)"
-			description={`Carpeta con las imágenes exportadas de tu CS2, llamadas premier-1 a premier-7 (de gris a dorado), en PNG, WEBP, SVG o JPG. Vacío = ${info?.default || 'carpeta por defecto'}.${status ? ` · ${status}` : ''}`}
+			description={`Carpeta con premier_rating_bg_large.svg y premier_rating_bg_large_none.svg exportados de tu CS2. Vacío = ${info?.default || 'carpeta por defecto'}.${status ? ` · ${status}` : ''}`}
 			bottomSeparator="standard"
 		>
 			<TextField value={text} onChange={(e) => setText(e.target.value)} />
