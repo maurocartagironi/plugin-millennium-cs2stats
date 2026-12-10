@@ -85,6 +85,9 @@ function getLeetify(steamid)
         local res, err = http.get(LEETIFY_URL .. steamid, { timeout = 15, headers = headers, user_agent = USER_AGENT })
         if not res or res.status ~= 200 then
             logger:warn("Leetify " .. steamid .. ": " .. tostring(err or (res and res.status)))
+        elseif millennium.config.get("debugLeetify") ~= "0" then
+            -- Temporal: muestra la respuesta para ver qué campos trae (por ejemplo, rangos máximos)
+            logger:info("Leetify " .. steamid .. " respuesta: " .. string.sub(res.body or "", 1, 4000))
         end
         return wrap(res, err)
     end)
