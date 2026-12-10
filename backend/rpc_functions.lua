@@ -6,7 +6,8 @@ local utils      = require("utils")
 -- Las respuestas de las APIs ya son JSON: el backend solo hace de proxy
 -- (evita CORS en la página de perfil) y cachea. El parseo se hace en el webview.
 
-local LEETIFY_URL = "https://api-public.cs-prod.leetify.com/v3/profile?steam64_id="
+local LEETIFY_BASE = "https://api-public.cs-prod.leetify.com"
+local LEETIFY_URL  = LEETIFY_BASE .. "/v3/profile?steam64_id="
 local FACEIT_URL  = "https://open.faceit.com/data/v4"
 local CACHE_SEC   = 10 * 60
 local USER_AGENT  = "CS2ProfileStats/1.0 (Millennium plugin)"
@@ -57,10 +58,11 @@ end
 ---@return string
 function getLeetify(steamid)
     if not is_steamid(steamid) then return '{"status":0,"body":null,"error":"steamid inválido"}' end
+    -- La API pública de Leetify exige una API key en todas las consultas
+    local key = get_key("leetifyKey")
+    if key == "" then return '{"status":401,"body":null,"error":"sin_key"}' end
     return cached("leetify:" .. steamid, function()
-        local headers = { ["Accept"] = "application/json" }
-        local key = get_key("leetifyKey")
-        if key ~= "" then headers["_leetify_key"] = key end
+        local headers = { ["Accept"] = "application/json", ["_leetify_key"] = key }
         local res, err = http.get(LEETIFY_URL .. steamid, { timeout = 15, headers = headers, user_agent = USER_AGENT })
         if not res or res.status ~= 200 then
             logger:warn("Leetify " .. steamid .. ": " .. tostring(err or (res and res.status)))
@@ -116,6 +118,23 @@ function setKey(name, value)
     millennium.config.set(name, value or "")
     cache = {}
     return true
+end
+
+---@ffi
+--- Prueba las API keys guardadas. Devuelve el código HTTP de cada servicio
+--- (0 = sin key o sin conexión, 200 = válida, 401/403 = inválida).
+---@return string
+function testKeys()
+    local function status_of(url, headers)
+        local res = http.get(url, { timeout = 10, headers = headers, user_agent = USER_AGENT })
+        return res and res.status or 0
+    end
+
+    local lkey, fkey = get_key("leetifyKey"), get_key("faceitKey")
+    local leetify = lkey ~= "" and status_of(LEETIFY_BASE .. "/api-key/validate", { ["_leetify_key"] = lkey }) or -1
+    local faceit = fkey ~= "" and status_of(FACEIT_URL .. "/games/cs2", { ["Authorization"] = "Bearer " .. fkey }) or -1
+
+    return string.format('{"leetify":%d,"faceit":%d}', leetify, faceit)
 end
 
 -- Opciones de visualización ("1" = mostrar, "0" = ocultar)

@@ -121,6 +121,10 @@ function injectStyles() {
 		#${BOX_ID} .cs2ps-nick { color: #c6d4df; text-transform: none; letter-spacing: 0; }
 		#${BOX_ID} .cs2ps-level-img { width: 40px; height: 40px; object-fit: contain; flex: none; }
 		#${BOX_ID} .cs2ps-level { width: 34px; height: 34px; border-radius: 50%; border: 3px solid; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: bold; box-sizing: border-box; flex: none; }
+		#${BOX_ID} .cs2ps-leetify { color: #f84982; font-size: 11px; font-weight: bold; text-decoration: none; }
+		#${BOX_ID} .cs2ps-leetify:hover { text-decoration: underline; }
+		#${BOX_ID} .cs2ps-credit { font-size: 10px; color: #8f98a0; text-align: right; margin-top: -2px; }
+		#${BOX_ID} .cs2ps-credit a { color: #8f98a0; }
 		#${BOX_ID} .cs2ps-empty { font-size: 12px; color: #8f98a0; }
 		#${BOX_ID} .cs2ps-empty a { color: #66c0f4; }
 		#${BOX_ID} .cs2ps-loading { font-size: 12px; color: #8f98a0; padding: 10px 12px; background: rgba(0,0,0,.3); border-radius: 3px; }
@@ -141,9 +145,18 @@ function renderPremier(steamid: string, leetify: Wrapped<LeetifyProfile>) {
 	const rating = Number(p?.ranks?.premier) || 0;
 
 	if (leetify.status !== 200 || !p) {
-		const why = leetify.status === 404 ? 'Leetify no tiene partidas de este jugador.' : 'No se pudo conectar con Leetify.';
+		const why =
+			leetify.error === 'sin_key'
+				? 'Falta la API key de Leetify. Cargala en Millennium → Plugins → CS2 Profile Stats.'
+				: leetify.status === 401 || leetify.status === 403
+					? 'La API key de Leetify no es válida.'
+					: leetify.status === 404
+						? 'Este jugador no está registrado en Leetify.'
+						: leetify.status === 429
+							? 'Leetify limitó las consultas. Probá en unos minutos.'
+							: 'No se pudo conectar con Leetify.';
 		return `<div class="cs2ps-card"><div class="cs2ps-main"><div class="cs2ps-label">Premier</div>
-			<div class="cs2ps-empty">${why} <a href="${link}" target="_blank">Ver en Leetify</a></div></div></div>`;
+			<div class="cs2ps-empty">${why} <a class="cs2ps-leetify" href="${link}" target="_blank">View on Leetify</a></div></div></div>`;
 	}
 
 	const winrate = typeof p.winrate === 'number' ? Math.round((p.winrate <= 1 ? p.winrate * 100 : p.winrate)) : null;
@@ -152,13 +165,14 @@ function renderPremier(steamid: string, leetify: Wrapped<LeetifyProfile>) {
 		winrate !== null ? `<b>${winrate}%</b> victorias` : '',
 	].filter(Boolean).join(' · ');
 
-	return `<a class="cs2ps-card" href="${link}" target="_blank">
+	return `<div class="cs2ps-card">
 		${rating ? premierHtml(rating) : `<div class="cs2ps-premier" style="color:#8f98a0">---</div>`}
 		<div class="cs2ps-main">
 			<div class="cs2ps-label">Premier</div>
-			<div class="cs2ps-sub">${rating ? '' : 'Sin rating esta temporada · '}${sub || 'Datos de Leetify'}</div>
+			<div class="cs2ps-sub">${rating ? '' : 'Sin rating esta temporada · '}${sub}</div>
+			<a class="cs2ps-leetify" href="${link}" target="_blank">View on Leetify</a>
 		</div>
-	</a>`;
+	</div>`;
 }
 
 function renderFaceit(faceit: FaceitResult, leetify: Wrapped<LeetifyProfile>) {
@@ -177,10 +191,12 @@ function renderFaceit(faceit: FaceitResult, leetify: Wrapped<LeetifyProfile>) {
 	if (!level) {
 		const msg =
 			faceit.error === 'sin_key'
-				? 'Sin cuenta de FACEIT vinculada en Leetify. Cargá tu API key de FACEIT en los ajustes para buscar directo.'
+				? 'Falta la API key de FACEIT. Cargala en Millennium → Plugins → CS2 Profile Stats.'
 				: faceit.error === 'key_invalida'
 					? 'La API key de FACEIT no es válida.'
-					: 'Este jugador no tiene cuenta de FACEIT.';
+					: faceit.error === 'no_encontrado'
+						? 'Este jugador no tiene cuenta de FACEIT.'
+						: 'No se pudo conectar con FACEIT.';
 		return `<div class="cs2ps-card"><div class="cs2ps-main"><div class="cs2ps-label">FACEIT</div><div class="cs2ps-empty">${msg}</div></div></div>`;
 	}
 
@@ -215,6 +231,11 @@ function renderFaceit(faceit: FaceitResult, leetify: Wrapped<LeetifyProfile>) {
 			<div class="cs2ps-sub">${sub}${source === 'Leetify' ? ' <span title="Dato informado por Leetify">ⓛ</span>' : ''}</div>
 		</div>
 	</${tag}>`;
+}
+
+/** Si FACEIT se muestra con datos de Leetify, también corresponde el crédito */
+function leetifyUsedForFaceit(faceit: FaceitResult, leetify: Wrapped<LeetifyProfile>) {
+	return !faceit.player?.games?.cs2?.skill_level && !!leetify.body?.ranks?.faceit;
 }
 
 function mountBox(): HTMLElement | null {
@@ -256,6 +277,7 @@ async function render(steamid: string) {
 	box.innerHTML = `
 		<div class="cs2ps-header">Counter-Strike 2 <small>${subtitle}</small></div>
 		${toggles.showPremier ? renderPremier(steamid, leetify) : ''}
+		${toggles.showPremier || leetifyUsedForFaceit(faceit, leetify) ? '<div class="cs2ps-credit"><a href="https://leetify.com/" target="_blank">Data Provided by Leetify</a></div>' : ''}
 		${toggles.showFaceit ? renderFaceit(faceit, leetify) : ''}
 	`;
 

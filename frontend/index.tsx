@@ -1,4 +1,4 @@
-import { definePlugin, Field, TextField, Toggle } from 'millennium';
+import { DialogButton, definePlugin, Field, TextField, Toggle } from 'millennium';
 import { useEffect, useState } from 'react';
 
 type Keys = { faceitKey: string; leetifyKey: string };
@@ -41,6 +41,34 @@ const KeySetting = ({ label, description, name, value }: { label: string; descri
 	);
 };
 
+const describe = (status: number) =>
+	status === -1 ? 'sin key' : status === 200 ? 'funciona' : status === 401 || status === 403 ? 'key inválida' : status === 0 ? 'sin conexión' : `error ${status}`;
+
+const TestKeys = () => {
+	const [result, setResult] = useState('');
+	const [busy, setBusy] = useState(false);
+
+	const run = async () => {
+		setBusy(true);
+		setResult('Probando…');
+		try {
+			const r = parse<{ leetify: number; faceit: number }>(await backend.testKeys());
+			setResult(`Leetify: ${describe(r.leetify)} · FACEIT: ${describe(r.faceit)}`);
+		} catch {
+			setResult('No se pudo probar.');
+		}
+		setBusy(false);
+	};
+
+	return (
+		<Field label="Probar API keys" description={result || 'Verifica que las keys guardadas funcionen.'} bottomSeparator="standard">
+			<DialogButton disabled={busy} onClick={run}>
+				Probar
+			</DialogButton>
+		</Field>
+	);
+};
+
 const SettingsContent = () => {
 	const [keys, setKeys] = useState<Keys | null>(null);
 	const [toggles, setToggles] = useState<Toggles | null>(null);
@@ -58,16 +86,17 @@ const SettingsContent = () => {
 			<ToggleSetting label="Mostrar FACEIT" description="Nivel, ELO y estadísticas de FACEIT." name="showFaceit" value={toggles.showFaceit} />
 			<KeySetting
 				label="API key de FACEIT"
-				description="Opcional. Gratis en developers.faceit.com (App Studio → API keys → Server side). Sin key se usa el nivel que informa Leetify."
+				description="Necesaria para FACEIT. Gratis en developers.faceit.com (App Studio → API keys → Server side)."
 				name="faceitKey"
 				value={keys.faceitKey}
 			/>
 			<KeySetting
 				label="API key de Leetify"
-				description="Opcional. Da más margen de consultas. Se obtiene en leetify.com/app/developer."
+				description="Necesaria para Premier. Gratis en leetify.com/app/developer (iniciando sesión con Steam)."
 				name="leetifyKey"
 				value={keys.leetifyKey}
 			/>
+			<TestKeys />
 		</>
 	);
 };

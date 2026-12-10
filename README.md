@@ -5,17 +5,20 @@ Plugin de [Millennium](https://steambrew.app/) que muestra las estadísticas de 
 En la columna derecha de cualquier perfil agrega un bloque con:
 
 - **Premier**: rating actual con el color de su rango (como en CS2), partidas y porcentaje de victorias. Los datos salen de la API pública de Leetify.
-- **FACEIT**: ícono oficial del nivel, ELO, partidas, K/D y porcentaje de victorias. Los datos salen de la Data API oficial de FACEIT. Sin API key, usa el nivel y el ELO que informa Leetify.
+- **FACEIT**: ícono oficial del nivel, ELO, partidas, K/D y porcentaje de victorias. Los datos salen de la Data API oficial de FACEIT.
 
-Cada tarjeta abre el perfil del jugador en Leetify o en FACEIT.
+Cada tarjeta enlaza al perfil del jugador en Leetify (View on Leetify) o en FACEIT.
 
 ## Ajustes
 
 En Millennium → Plugins → CS2 Profile Stats:
 
 - **Mostrar Premier** y **Mostrar FACEIT**: cada sección se puede ocultar por separado.
-- **API key de FACEIT** (opcional y gratis): se crea en [developers.faceit.com](https://developers.faceit.com), en App Studio → API keys → Server side.
-- **API key de Leetify** (opcional): se crea en [leetify.com/app/developer](https://leetify.com/app/developer). Sin key funciona igual, con un límite de consultas más bajo.
+- **API key de FACEIT** (necesaria para FACEIT, gratis): se crea en [developers.faceit.com](https://developers.faceit.com), en App Studio → API keys → Server side.
+- **API key de Leetify** (necesaria para Premier, gratis): se crea en [leetify.com/app/developer](https://leetify.com/app/developer). La API pública de Leetify no funciona sin key.
+- **Probar API keys**: verifica que las keys guardadas funcionen.
+
+Sin keys, el plugin muestra en cada sección qué falta.
 
 ## Compilar desde el código
 
@@ -35,7 +38,8 @@ bun run build
 
 ## Limitaciones
 
-- Valve no publica el rating de Premier. Leetify solo lo conoce si tiene partidas registradas de ese jugador; si no, el bloque lo avisa. Para que aparezca el tuyo, entrá a leetify.com con tu cuenta de Steam.
+- Valve no publica el rating de Premier. La API pública de Leetify solo devuelve datos de jugadores registrados en Leetify; para el resto, el bloque avisa que el jugador no está registrado. Para que aparezca el tuyo, entrá a leetify.com con tu cuenta de Steam.
+- El uso de los datos de Leetify sigue sus [pautas para desarrolladores](https://leetify.com/blog/leetify-api-developer-guidelines): crédito "Data Provided by Leetify", enlace "View on Leetify" y caché temporal (10 minutos, el máximo permitido es 8 horas).
 
 ## Desarrollo con IA
 
