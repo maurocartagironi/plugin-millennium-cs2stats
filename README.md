@@ -14,11 +14,8 @@ Cada tarjeta enlaza al perfil del jugador en Leetify (View on Leetify) o en FACE
 En Millennium → Plugins → CS2 Profile Stats:
 
 - **Mostrar Premier** y **Mostrar FACEIT**: cada sección se puede ocultar por separado.
-- **API key de FACEIT** (necesaria para FACEIT, gratis): se crea en [developers.faceit.com](https://developers.faceit.com), en App Studio → API keys → Server side.
-- **API key de Leetify** (necesaria para Premier, gratis): se crea en [leetify.com/app/developer](https://leetify.com/app/developer). La API pública de Leetify no funciona sin key.
-- **Probar API keys**: verifica que las keys guardadas funcionen.
-
-Sin keys, el plugin muestra en cada sección qué falta.
+- **API keys de FACEIT y Leetify** (opcionales): el plugin ya trae keys incluidas y funciona sin configurar nada. Si querés usar tu propio límite de consultas, podés cargar las tuyas: FACEIT en [developers.faceit.com](https://developers.faceit.com) (App Studio → API keys) y Leetify en [leetify.com/app/developer](https://leetify.com/app/developer). Si cargás una, tiene prioridad sobre la incluida.
+- **Probar API keys**: verifica que las keys funcionen.
 
 ## Compilar desde el código
 
@@ -32,14 +29,15 @@ bun run build
 ## Datos y privacidad
 
 - El plugin solo consulta la API pública de Leetify y la Data API de FACEIT, con el SteamID del perfil que estás viendo.
-- Las API keys se guardan en la configuración local de Millennium y solo se envían a su propio servicio.
-- Las respuestas se guardan en memoria durante 10 minutos para no repetir consultas.
+- Las API keys propias se guardan en la configuración local de Millennium y solo se envían a su propio servicio.
+- Las keys incluidas en el plugin son compartidas por todos los usuarios, así que el límite de consultas también se comparte. Si alguna deja de funcionar, se reemplaza en una actualización del plugin.
+- Las respuestas se guardan en memoria durante 30 minutos para no repetir consultas.
 - Los íconos de nivel de FACEIT se cargan desde el centro de ayuda oficial de FACEIT. El plugin no incluye copias de imágenes de terceros.
 
 ## Limitaciones
 
 - Valve no publica el rating de Premier. La API pública de Leetify solo devuelve datos de jugadores registrados en Leetify; para el resto, el bloque avisa que el jugador no está registrado. Para que aparezca el tuyo, entrá a leetify.com con tu cuenta de Steam.
-- El uso de los datos de Leetify sigue sus [pautas para desarrolladores](https://leetify.com/blog/leetify-api-developer-guidelines): crédito "Data Provided by Leetify", enlace "View on Leetify" y caché temporal (10 minutos, el máximo permitido es 8 horas).
+- El uso de los datos de Leetify sigue sus [pautas para desarrolladores](https://leetify.com/blog/leetify-api-developer-guidelines): crédito "Data Provided by Leetify", enlace "View on Leetify" y caché temporal (30 minutos, el máximo permitido es 8 horas).
 
 ## Desarrollo con IA
 

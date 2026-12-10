@@ -9,8 +9,16 @@ local utils      = require("utils")
 local LEETIFY_BASE = "https://api-public.cs-prod.leetify.com"
 local LEETIFY_URL  = LEETIFY_BASE .. "/v3/profile?steam64_id="
 local FACEIT_URL  = "https://open.faceit.com/data/v4"
-local CACHE_SEC   = 10 * 60
+local CACHE_SEC   = 30 * 60   -- Leetify permite hasta 8 horas; 30 minutos reparte mejor el límite de la key compartida
 local USER_AGENT  = "CS2ProfileStats/1.0 (Millennium plugin)"
+
+-- Keys incluidas en el plugin, compartidas por todos los usuarios.
+-- Cada usuario puede cargar la suya en los ajustes y esa tiene prioridad.
+-- FACEIT solo ofrece keys "Server side" (una por cuenta); si se revoca, se crea otra y se actualiza acá.
+local BUILTIN_KEYS = {
+    leetifyKey = "4f0ee0b1-5225-4ab3-8a18-0b6ad63874f1",
+    faceitKey  = "0ad61b16-2af2-4b4a-80fd-e44dcb4a15a4",
+}
 
 local cache = {}
 
@@ -24,10 +32,21 @@ local function json_str(v)
     return '"' .. v .. '"'
 end
 
-local function get_key(name)
-    local v = millennium.config.get(name)
+local function trim(v)
     if type(v) ~= "string" then return "" end
     return (v:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- Key propia del usuario si la cargó; si no, la incluida en el plugin
+local function get_key(name)
+    local own = trim(millennium.config.get(name))
+    if own ~= "" then return own end
+    return BUILTIN_KEYS[name] or ""
+end
+
+-- Solo la key que cargó el usuario (para mostrarla en los ajustes)
+local function get_own_key(name)
+    return trim(millennium.config.get(name))
 end
 
 local function is_steamid(id)
@@ -167,7 +186,9 @@ end
 ---@ffi
 ---@return string
 function getKeys()
-    return string.format('{"faceitKey":%s,"leetifyKey":%s}', json_str(get_key("faceitKey")), json_str(get_key("leetifyKey")))
+    return string.format('{"faceitKey":%s,"leetifyKey":%s,"builtinFaceit":%s,"builtinLeetify":%s}',
+        json_str(get_own_key("faceitKey")), json_str(get_own_key("leetifyKey")),
+        tostring(BUILTIN_KEYS.faceitKey ~= ""), tostring(BUILTIN_KEYS.leetifyKey ~= ""))
 end
 
 logger:info("CS2 Profile Stats: funciones RPC registradas")

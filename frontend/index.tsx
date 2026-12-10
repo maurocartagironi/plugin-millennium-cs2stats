@@ -1,7 +1,7 @@
 import { DialogButton, definePlugin, Field, TextField, Toggle } from 'millennium';
 import { useEffect, useState } from 'react';
 
-type Keys = { faceitKey: string; leetifyKey: string };
+type Keys = { faceitKey: string; leetifyKey: string; builtinFaceit: boolean; builtinLeetify: boolean };
 type Toggles = { showPremier: boolean; showFaceit: boolean };
 
 const parse = <T,>(v: unknown): T => (typeof v === 'string' ? JSON.parse(v) : v) as T;
@@ -22,7 +22,7 @@ const ToggleSetting = ({ label, description, name, value }: { label: string; des
 	);
 };
 
-const KeySetting = ({ label, description, name, value }: { label: string; description: string; name: keyof Keys; value: string }) => {
+const KeySetting = ({ label, description, name, value }: { label: string; description: string; name: 'faceitKey' | 'leetifyKey'; value: string }) => {
 	const [text, setText] = useState(value);
 	const [status, setStatus] = useState('');
 
@@ -85,14 +85,22 @@ const SettingsContent = () => {
 			<ToggleSetting label="Mostrar Premier" description="Rating de Premier (datos de Leetify)." name="showPremier" value={toggles.showPremier} />
 			<ToggleSetting label="Mostrar FACEIT" description="Nivel, ELO y estadísticas de FACEIT." name="showFaceit" value={toggles.showFaceit} />
 			<KeySetting
-				label="API key de FACEIT"
-				description="Necesaria para FACEIT. Gratis en developers.faceit.com (App Studio → API keys → Server side)."
+				label="API key de FACEIT (opcional)"
+				description={
+					keys.builtinFaceit
+						? 'El plugin ya trae una key. Cargá la tuya solo si querés usar tu propio límite de consultas (developers.faceit.com, App Studio → API keys).'
+						: 'Necesaria para FACEIT. Gratis en developers.faceit.com (App Studio → API keys).'
+				}
 				name="faceitKey"
 				value={keys.faceitKey}
 			/>
 			<KeySetting
-				label="API key de Leetify"
-				description="Necesaria para Premier. Gratis en leetify.com/app/developer (iniciando sesión con Steam)."
+				label="API key de Leetify (opcional)"
+				description={
+					keys.builtinLeetify
+						? 'El plugin ya trae una key. Cargá la tuya solo si querés usar tu propio límite de consultas (leetify.com/app/developer).'
+						: 'Necesaria para Premier. Gratis en leetify.com/app/developer (iniciando sesión con Steam).'
+				}
 				name="leetifyKey"
 				value={keys.leetifyKey}
 			/>
