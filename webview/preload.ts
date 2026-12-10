@@ -13,6 +13,7 @@ type LeetifyProfile = {
 	total_matches?: number;
 	privacy_mode?: string;
 	ranks?: { premier?: number | null; faceit?: number | null; faceit_elo?: number | null; leetify?: number | null };
+	recent_matches?: { data_source?: string; rank?: number | null; rank_type?: number | null }[];
 };
 
 type Toggles = { showPremier: boolean; showFaceit: boolean };
@@ -44,6 +45,33 @@ function getSteamId(): string | null {
 
 	const fromHtml = document.documentElement.innerHTML.match(/"steamid":"(\d{17})"/);
 	return fromHtml ? fromHtml[1] : null;
+}
+
+/* ---------- Máximos registrados ---------- */
+
+/** Premier más alto entre las partidas que tiene Leetify (rank_type 11 = Premier) */
+function premierPeak(p: LeetifyProfile | null) {
+	let best = 0;
+	for (const m of p?.recent_matches ?? []) {
+		const r = Number(m.rank);
+		if (Number(m.rank_type) === 11 && r > best) best = r;
+	}
+	return best;
+}
+
+/** Nivel de FACEIT más alto entre las partidas de FACEIT que tiene Leetify */
+function faceitPeakLevel(p: LeetifyProfile | null) {
+	let best = 0;
+	for (const m of p?.recent_matches ?? []) {
+		const r = Number(m.rank);
+		if (m.data_source === 'faceit' && r >= 1 && r <= 10 && r > best) best = r;
+	}
+	return best;
+}
+
+/** Corta una consulta que tarda demasiado, para que el bloque nunca quede cargando */
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+	return Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
 }
 
 /* ---------- Colores como en CS2 / FACEIT ---------- */
@@ -121,6 +149,8 @@ function injectStyles() {
 		#${BOX_ID} .cs2ps-nick { color: #c6d4df; text-transform: none; letter-spacing: 0; }
 		#${BOX_ID} .cs2ps-level-img { width: 40px; height: 40px; object-fit: contain; flex: none; }
 		#${BOX_ID} .cs2ps-level { width: 34px; height: 34px; border-radius: 50%; border: 3px solid; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: bold; box-sizing: border-box; flex: none; }
+		#${BOX_ID} .cs2ps-peak { font-size: 11px; color: #8f98a0; margin-top: 2px; }
+		#${BOX_ID} .cs2ps-peak b { font-weight: bold; }
 		#${BOX_ID} .cs2ps-leetify { color: #f84982; font-size: 11px; font-weight: bold; text-decoration: none; }
 		#${BOX_ID} .cs2ps-leetify:hover { text-decoration: underline; }
 		#${BOX_ID} .cs2ps-credit { font-size: 10px; color: #8f98a0; text-align: right; margin-top: -2px; }
@@ -143,6 +173,7 @@ function renderPremier(steamid: string, leetify: Wrapped<LeetifyProfile>) {
 	const link = `https://leetify.com/app/profile/${steamid}`;
 	const p = leetify.body;
 	const rating = Number(p?.ranks?.premier) || 0;
+	const peak = premierPeak(p);
 
 	if (leetify.status !== 200 || !p) {
 		const why =
@@ -170,6 +201,7 @@ function renderPremier(steamid: string, leetify: Wrapped<LeetifyProfile>) {
 		<div class="cs2ps-main">
 			<div class="cs2ps-label">Premier</div>
 			<div class="cs2ps-sub">${rating ? '' : 'Sin rating esta temporada · '}${sub}</div>
+			${peak > rating ? `<div class="cs2ps-peak" title="Máximo entre las partidas registradas en Leetify">Máx. registrado: <b style="color:${premierColor(peak)}">${num(peak)}</b></div>` : ''}
 			<a class="cs2ps-leetify" href="${link}" target="_blank">View on Leetify</a>
 		</div>
 	</div>`;
@@ -196,7 +228,9 @@ function renderFaceit(faceit: FaceitResult, leetify: Wrapped<LeetifyProfile>) {
 					? 'La API key de FACEIT no es válida.'
 					: faceit.error === 'no_encontrado'
 						? 'Este jugador no tiene cuenta de FACEIT.'
-						: 'No se pudo conectar con FACEIT.';
+						: faceit.error === 'timeout'
+							? 'FACEIT no respondió a tiempo. Probá recargar el perfil.'
+							: 'No se pudo conectar con FACEIT.';
 		return `<div class="cs2ps-card"><div class="cs2ps-main"><div class="cs2ps-label">FACEIT</div><div class="cs2ps-empty">${msg}</div></div></div>`;
 	}
 
@@ -217,6 +251,7 @@ function renderFaceit(faceit: FaceitResult, leetify: Wrapped<LeetifyProfile>) {
 	const href = url ? ` href="${esc(url)}" target="_blank"` : '';
 	const color = faceitColor(level);
 	level = Math.min(10, Math.max(1, Math.round(level)));
+	const peakLevel = faceitPeakLevel(leetify.body);
 	const icon = FACEIT_LEVEL_ICONS[level];
 	// Si la imagen oficial no carga, se muestra el nivel en un círculo con el color de FACEIT
 	const fallback = `<div class="cs2ps-level" style="color:${color};border-color:${color}${icon ? ';display:none' : ''}">${level}</div>`;
@@ -229,6 +264,7 @@ function renderFaceit(faceit: FaceitResult, leetify: Wrapped<LeetifyProfile>) {
 		<div class="cs2ps-main">
 			<div class="cs2ps-label">FACEIT${nickname ? ` · <span class="cs2ps-nick">${esc(nickname)}</span>` : ''}</div>
 			<div class="cs2ps-sub">${sub}${source === 'Leetify' ? ' <span title="Dato informado por Leetify">ⓛ</span>' : ''}</div>
+			${peakLevel > level ? `<div class="cs2ps-peak" title="Máximo entre las partidas de FACEIT registradas en Leetify">Máx. registrado: <b style="color:${faceitColor(peakLevel)}">nivel ${peakLevel}</b></div>` : ''}
 		</div>
 	</${tag}>`;
 }
@@ -253,7 +289,7 @@ function mountBox(): HTMLElement | null {
 async function render(steamid: string) {
 	let toggles: Toggles = { showPremier: true, showFaceit: true };
 	try {
-		toggles = asObject<Toggles>(await backend.getToggles());
+		toggles = asObject<Toggles>(await withTimeout<unknown>(backend.getToggles(), 5000, { showPremier: true, showFaceit: true }));
 	} catch {
 		/* si falla, se muestra todo */
 	}
@@ -264,10 +300,19 @@ async function render(steamid: string) {
 	box.innerHTML = `<div class="cs2ps-header">Counter-Strike 2</div><div class="cs2ps-loading">Cargando estadísticas…</div>`;
 
 	// Leetify también aporta el nivel de FACEIT cuando no hay API key, así que se pide siempre
+	const TIMEOUT = 35000;
 	const [leetifyRaw, faceitRaw] = await Promise.all([
-		backend.getLeetify(steamid).catch((e: unknown) => ({ status: 0, body: null, error: String(e) })),
+		withTimeout<unknown>(
+			backend.getLeetify(steamid).catch((e: unknown) => ({ status: 0, body: null, error: String(e) })),
+			TIMEOUT,
+			{ status: 0, body: null, error: 'timeout' },
+		),
 		toggles.showFaceit
-			? backend.getFaceit(steamid).catch((e: unknown) => ({ player: null, stats: null, error: String(e) }))
+			? withTimeout<unknown>(
+					backend.getFaceit(steamid).catch((e: unknown) => ({ player: null, stats: null, error: String(e) })),
+					TIMEOUT,
+					{ player: null, stats: null, error: 'timeout' },
+				)
 			: Promise.resolve({ player: null, stats: null, error: 'oculto' }),
 	]);
 	const leetify = asObject<Wrapped<LeetifyProfile>>(leetifyRaw);
@@ -305,7 +350,11 @@ export default async function main() {
 			return;
 		}
 		injectStyles();
-		render(steamid).catch((e) => console.error('[CS2 Profile Stats]', e));
+		render(steamid).catch((e) => {
+			console.error('[CS2 Profile Stats]', e);
+			const box = document.getElementById(BOX_ID);
+			if (box) box.innerHTML = '<div class="cs2ps-header">Counter-Strike 2</div><div class="cs2ps-loading">No se pudieron mostrar las estadísticas.</div>';
+		});
 	};
 
 	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });

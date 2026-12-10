@@ -71,11 +71,8 @@ local function wrap(res, err)
     return string.format('{"status":%d,"body":%s,"error":null}', res.status, looks_json and body or "null")
 end
 
----@ffi
---- Perfil de Leetify (Premier, nivel FACEIT, partidas, winrate)
----@param steamid string
----@return string
-function getLeetify(steamid)
+-- Perfil de Leetify (Premier, nivel FACEIT, partidas, winrate)
+local function leetify_impl(steamid)
     if not is_steamid(steamid) then return '{"status":0,"body":null,"error":"steamid inválido"}' end
     -- La API pública de Leetify exige una API key en todas las consultas
     local key = get_key("leetifyKey")
@@ -85,19 +82,16 @@ function getLeetify(steamid)
         local res, err = http.get(LEETIFY_URL .. steamid, { timeout = 15, headers = headers, user_agent = USER_AGENT })
         if not res or res.status ~= 200 then
             logger:warn("Leetify " .. steamid .. ": " .. tostring(err or (res and res.status)))
-        elseif millennium.config.get("debugLeetify") ~= "0" then
-            -- Temporal: muestra la respuesta para ver qué campos trae (por ejemplo, rangos máximos)
+        elseif millennium.config.get("debugLeetify") == "1" then
+            -- Diagnóstico: con debugLeetify = "1" en la configuración, muestra la respuesta
             logger:info("Leetify " .. steamid .. " respuesta: " .. string.sub(res.body or "", 1, 4000))
         end
         return wrap(res, err)
     end)
 end
 
----@ffi
---- Jugador y estadísticas de FACEIT (requiere API key de developers.faceit.com)
----@param steamid string
----@return string
-function getFaceit(steamid)
+-- Jugador y estadísticas de FACEIT (requiere API key de developers.faceit.com)
+local function faceit_impl(steamid)
     if not is_steamid(steamid) then return '{"player":null,"stats":null,"error":"steamid inválido"}' end
     local key = get_key("faceitKey")
     if key == "" then return '{"player":null,"stats":null,"error":"sin_key"}' end
@@ -117,17 +111,42 @@ function getFaceit(steamid)
                 json_str(status == 404 and "no_encontrado" or (status == 401 and "key_invalida" or (err or ("HTTP " .. status)))))
         end
 
+        logger:info("FACEIT " .. steamid .. ": jugador encontrado")
         local player_id = string.match(res.body, '"player_id"%s*:%s*"([^"]+)"')
         local stats_body = "null"
         if player_id then
             local sres = http.get(FACEIT_URL .. "/players/" .. player_id .. "/stats/cs2", opts)
             if sres and sres.status == 200 and sres.body:match("^%s*{") then
                 stats_body = sres.body
+            else
+                logger:warn("FACEIT estadísticas " .. steamid .. ": " .. tostring(sres and sres.status or "sin respuesta"))
             end
         end
 
         return string.format('{"player":%s,"stats":%s,"error":null}', res.body, stats_body)
     end)
+end
+
+---@ffi
+--- Jugador y estadísticas de FACEIT
+---@param steamid string
+---@return string
+function getFaceit(steamid)
+    local ok, result = pcall(faceit_impl, steamid)
+    if ok then return result end
+    logger:error("FACEIT error interno: " .. tostring(result))
+    return string.format('{"player":null,"stats":null,"error":%s}', json_str("error interno"))
+end
+
+---@ffi
+--- Perfil de Leetify (Premier, nivel FACEIT, partidas, winrate)
+---@param steamid string
+---@return string
+function getLeetify(steamid)
+    local ok, result = pcall(leetify_impl, steamid)
+    if ok then return result end
+    logger:error("Leetify error interno: " .. tostring(result))
+    return string.format('{"status":0,"body":null,"error":%s}', json_str("error interno"))
 end
 
 ---@ffi

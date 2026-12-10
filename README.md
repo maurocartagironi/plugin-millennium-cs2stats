@@ -4,8 +4,8 @@ Plugin de [Millennium](https://steambrew.app/) que muestra las estadísticas de 
 
 En la columna derecha de cualquier perfil agrega un bloque con:
 
-- **Premier**: rating actual con el color de su rango (como en CS2), partidas y porcentaje de victorias. Los datos salen de la API pública de Leetify.
-- **FACEIT**: ícono oficial del nivel, ELO, partidas, K/D y porcentaje de victorias. Los datos salen de la Data API oficial de FACEIT.
+- **Premier**: rating actual con el color de su rango (como en CS2), partidas, porcentaje de victorias y, más chico, el máximo registrado entre las partidas que tiene Leetify. Los datos salen de la API pública de Leetify.
+- **FACEIT**: ícono oficial del nivel, ELO, partidas, K/D, porcentaje de victorias y, más chico, el nivel máximo registrado en Leetify. Los datos salen de la Data API oficial de FACEIT. FACEIT no publica el ELO máximo, así que solo se muestra el nivel.
 
 Cada tarjeta enlaza al perfil del jugador en Leetify (View on Leetify) o en FACEIT.
 
