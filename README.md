@@ -16,6 +16,14 @@ En Millennium → Plugins → CS2 Profile Stats:
 - **Mostrar Premier** y **Mostrar FACEIT**: cada sección se puede ocultar por separado.
 - **API keys de FACEIT y Leetify** (opcionales): el plugin ya trae keys incluidas y funciona sin configurar nada. Si querés usar tu propio límite de consultas, podés cargar las tuyas: FACEIT en [developers.faceit.com](https://developers.faceit.com) (App Studio → API keys) y Leetify en [leetify.com/app/developer](https://leetify.com/app/developer). Si cargás una, tiene prioridad sobre la incluida.
 - **Probar API keys**: verifica que las keys funcionen.
+- **Imágenes de rango de Premier** (opcional): si querés ver las imágenes de rango de tu propio CS2 en vez del diseño simple del plugin, exportalas de los archivos del juego a una carpeta y nombralas `premier-1` a `premier-7` (de gris a dorado), en PNG, WEBP, SVG o JPG. Por defecto se buscan en `Steam/millennium/cs2-ranks`. El plugin no incluye imágenes de Valve: solo lee las que exportaste de tu instalación.
+
+### Cómo exportar las imágenes de tu CS2
+
+1. Descargá [Source 2 Viewer](https://valveresourceformat.github.io/), una herramienta gratuita y de código abierto para ver archivos de juegos de Source 2.
+2. Abrí con ella `pak01_dir.vpk`, que está en `Steam/steamapps/common/Counter-Strike Global Offensive/game/csgo/`.
+3. Buscá las imágenes de los rangos de Premier (por ejemplo, filtrando por "premier") y exportá las de los 7 colores como PNG.
+4. Guardalas en la carpeta con los nombres `premier-1.png` (gris) a `premier-7.png` (dorado) y tocá **Aplicar** en los ajustes.
 
 ## Compilar desde el código
 

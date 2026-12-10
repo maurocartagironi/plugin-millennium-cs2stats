@@ -2,6 +2,7 @@ local logger     = require("logger")
 local millennium = require("millennium")
 local http       = require("http")
 local utils      = require("utils")
+local fs         = require("fs")
 
 -- Las respuestas de las APIs ya son JSON: el backend solo hace de proxy
 -- (evita CORS en la página de perfil) y cachea. El parseo se hace en el webview.
@@ -147,6 +148,77 @@ function getLeetify(steamid)
     if ok then return result end
     logger:error("Leetify error interno: " .. tostring(result))
     return string.format('{"status":0,"body":null,"error":%s}', json_str("error interno"))
+end
+
+-- Imágenes de rango de Premier tomadas de la instalación de CS2 del usuario.
+-- El plugin no incluye imágenes de Valve: el usuario las exporta de sus archivos
+-- del juego a una carpeta y las nombra premier-1 ... premier-7 (de gris a dorado).
+local RANK_EXTS = { png = "image/png", webp = "image/webp", svg = "image/svg+xml", jpg = "image/jpeg" }
+local rank_images_cache = nil
+
+local function default_ranks_folder()
+    local ok, steam = pcall(millennium.steam_path)
+    if not ok or type(steam) ~= "string" or steam == "" then return "" end
+    return steam .. "/millennium/cs2-ranks"
+end
+
+local function ranks_folder()
+    local own = trim(millennium.config.get("ranksFolder"))
+    if own ~= "" then return own end
+    return default_ranks_folder()
+end
+
+local function load_rank_images()
+    local folder = ranks_folder()
+    local parts, found = {}, 0
+    if folder ~= "" and fs.is_directory(folder) then
+        for tier = 1, 7 do
+            for ext, mime in pairs(RANK_EXTS) do
+                local path = folder .. "/premier-" .. tier .. "." .. ext
+                if fs.is_file(path) then
+                    local data = utils.read_file(path)
+                    if data and #data > 0 and #data < 512 * 1024 then
+                        table.insert(parts, string.format('"%d":"data:%s;base64,%s"', tier, mime, utils.base64_encode(data)))
+                        found = found + 1
+                    end
+                    break
+                end
+            end
+        end
+    end
+    logger:info("Imágenes de rango: " .. found .. " encontradas en " .. (folder ~= "" and folder or "(sin carpeta)"))
+    return string.format('{"folder":%s,"premier":{%s}}', json_str(folder), table.concat(parts, ","))
+end
+
+---@ffi
+--- Imágenes de rango de Premier (data URIs) leídas de la carpeta configurada
+---@return string
+function getRankImages()
+    if rank_images_cache then return rank_images_cache end
+    local ok, result = pcall(load_rank_images)
+    if not ok then
+        logger:error("Imágenes de rango: " .. tostring(result))
+        return '{"folder":"","premier":{}}'
+    end
+    rank_images_cache = result
+    return result
+end
+
+---@ffi
+--- Cambia la carpeta de imágenes de rango ("" = carpeta por defecto) y las vuelve a leer
+---@param path string
+---@return string
+function setRanksFolder(path)
+    millennium.config.set("ranksFolder", trim(path))
+    rank_images_cache = nil
+    return getRankImages()
+end
+
+---@ffi
+--- Carpeta por defecto donde se buscan las imágenes
+---@return string
+function getRanksFolderInfo()
+    return string.format('{"current":%s,"default":%s,"own":%s}', json_str(ranks_folder()), json_str(default_ranks_folder()), json_str(trim(millennium.config.get("ranksFolder"))))
 end
 
 ---@ffi

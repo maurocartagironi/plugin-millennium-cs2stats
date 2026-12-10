@@ -76,6 +76,14 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
 
 /* ---------- Colores como en CS2 / FACEIT ---------- */
 
+/** Tramo de Premier: 1 gris ... 7 dorado */
+function premierTier(rating: number) {
+	return Math.min(7, Math.floor(rating / 5000) + 1);
+}
+
+/** Imágenes de rango que el usuario exportó de su CS2 (tramo → data URI) */
+let premierImages: Record<string, string> = {};
+
 function premierColor(rating: number) {
 	if (rating >= 30000) return '#fdd835'; // dorado
 	if (rating >= 25000) return '#eb4b4b'; // rojo
@@ -152,6 +160,12 @@ function injectStyles() {
 		#${BOX_ID} .cs2ps-peak { display: inline-flex; align-items: center; gap: 6px; margin-top: 5px; padding: 2px 8px 2px 6px;
 			background: rgba(255, 255, 255, 0.05); border-radius: 10px; }
 		#${BOX_ID} .cs2ps-peak-label { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: #8f98a0; }
+		#${BOX_ID} .cs2ps-premier-img { flex: none; min-width: 96px; height: 34px; padding: 0 14px; box-sizing: border-box;
+			display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: bold; font-style: italic;
+			background: center / 100% 100% no-repeat; text-shadow: 0 1px 2px #000a; }
+		#${BOX_ID} .cs2ps-premier-img small { font-size: 14px; }
+		#${BOX_ID} .cs2ps-premier-img.mini { min-width: 58px; height: 20px; padding: 0 8px; font-size: 12px; }
+		#${BOX_ID} .cs2ps-premier-img.mini small { font-size: 9px; }
 		#${BOX_ID} .cs2ps-premier.mini { font-size: 12px; line-height: 17px; padding: 0 7px; }
 		#${BOX_ID} .cs2ps-premier.mini small { font-size: 9px; }
 		#${BOX_ID} .cs2ps-level-img.mini { width: 18px; height: 18px; }
@@ -171,6 +185,11 @@ function premierHtml(rating: number, mini = false) {
 	const s = num(rating);
 	const cut = s.lastIndexOf(',');
 	const pretty = cut > 0 ? `${s.slice(0, cut)}<small>${s.slice(cut)}</small>` : s;
+	const img = premierImages[String(premierTier(rating))];
+	if (img && /^data:image\/(png|webp|svg\+xml|jpeg);base64,[A-Za-z0-9+/=]+$/.test(img)) {
+		// Imagen del propio CS2 del usuario detrás del número
+		return `<div class="cs2ps-premier-img${mini ? ' mini' : ''}" style="color:${premierColor(rating)};background-image:url('${img}')">${pretty}</div>`;
+	}
 	return `<div class="cs2ps-premier${mini ? ' mini' : ''}" style="color:${premierColor(rating)}">${pretty}</div>`;
 }
 
@@ -314,6 +333,15 @@ async function render(steamid: string) {
 	const box = mountBox();
 	if (!box) return;
 	box.innerHTML = `<div class="cs2ps-header">Counter-Strike 2</div><div class="cs2ps-loading">Cargando estadísticas…</div>`;
+
+	if (toggles.showPremier) {
+		try {
+			const imgs = asObject<{ premier?: Record<string, string> }>(await withTimeout<unknown>(backend.getRankImages(), 5000, { premier: {} }));
+			premierImages = imgs.premier ?? {};
+		} catch {
+			premierImages = {};
+		}
+	}
 
 	// Leetify también aporta el nivel de FACEIT cuando no hay API key, así que se pide siempre
 	const TIMEOUT = 35000;
