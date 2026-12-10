@@ -149,11 +149,16 @@ function injectStyles() {
 		#${BOX_ID} .cs2ps-nick { color: #c6d4df; text-transform: none; letter-spacing: 0; }
 		#${BOX_ID} .cs2ps-level-img { width: 40px; height: 40px; object-fit: contain; flex: none; }
 		#${BOX_ID} .cs2ps-level { width: 34px; height: 34px; border-radius: 50%; border: 3px solid; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: bold; box-sizing: border-box; flex: none; }
-		#${BOX_ID} .cs2ps-peak { font-size: 11px; color: #8f98a0; margin-top: 2px; }
-		#${BOX_ID} .cs2ps-peak b { font-weight: bold; }
+		#${BOX_ID} .cs2ps-peak { display: inline-flex; align-items: center; gap: 6px; margin-top: 5px; padding: 2px 8px 2px 6px;
+			background: rgba(255, 255, 255, 0.05); border-radius: 10px; }
+		#${BOX_ID} .cs2ps-peak-label { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: #8f98a0; }
+		#${BOX_ID} .cs2ps-premier.mini { font-size: 12px; line-height: 17px; padding: 0 7px; }
+		#${BOX_ID} .cs2ps-premier.mini small { font-size: 9px; }
+		#${BOX_ID} .cs2ps-level-img.mini { width: 18px; height: 18px; }
+		#${BOX_ID} .cs2ps-level.mini { width: 16px; height: 16px; border-width: 2px; font-size: 9px; }
 		#${BOX_ID} .cs2ps-leetify { color: #f84982; font-size: 11px; font-weight: bold; text-decoration: none; }
 		#${BOX_ID} .cs2ps-leetify:hover { text-decoration: underline; }
-		#${BOX_ID} .cs2ps-credit { font-size: 10px; color: #8f98a0; text-align: right; margin-top: -2px; }
+		#${BOX_ID} .cs2ps-credit { font-size: 10px; color: #8f98a0; text-align: right; margin-top: 2px; }
 		#${BOX_ID} .cs2ps-credit a { color: #8f98a0; }
 		#${BOX_ID} .cs2ps-empty { font-size: 12px; color: #8f98a0; }
 		#${BOX_ID} .cs2ps-empty a { color: #66c0f4; }
@@ -162,11 +167,27 @@ function injectStyles() {
 	document.head.appendChild(style);
 }
 
-function premierHtml(rating: number) {
+function premierHtml(rating: number, mini = false) {
 	const s = num(rating);
 	const cut = s.lastIndexOf(',');
 	const pretty = cut > 0 ? `${s.slice(0, cut)}<small>${s.slice(cut)}</small>` : s;
-	return `<div class="cs2ps-premier" style="color:${premierColor(rating)}">${pretty}</div>`;
+	return `<div class="cs2ps-premier${mini ? ' mini' : ''}" style="color:${premierColor(rating)}">${pretty}</div>`;
+}
+
+/** Ícono de nivel de FACEIT (oficial, con un círculo de respaldo si no carga) */
+function faceitBadge(level: number, mini = false) {
+	const color = faceitColor(level);
+	const icon = FACEIT_LEVEL_ICONS[level];
+	const cls = mini ? ' mini' : '';
+	const fallback = `<div class="cs2ps-level${cls}" style="color:${color};border-color:${color}${icon ? ';display:none' : ''}">${level}</div>`;
+	return icon
+		? `<img class="cs2ps-level-img${cls}" src="${icon}" alt="Nivel ${level}" title="Nivel ${level} de FACEIT" referrerpolicy="no-referrer">${fallback}`
+		: fallback;
+}
+
+/** Renglón chico con el máximo registrado */
+function peakRow(badge: string, title: string) {
+	return `<div><div class="cs2ps-peak" title="${title}"><span class="cs2ps-peak-label">Máx.</span>${badge}</div></div>`;
 }
 
 function renderPremier(steamid: string, leetify: Wrapped<LeetifyProfile>) {
@@ -201,7 +222,7 @@ function renderPremier(steamid: string, leetify: Wrapped<LeetifyProfile>) {
 		<div class="cs2ps-main">
 			<div class="cs2ps-label">Premier</div>
 			<div class="cs2ps-sub">${rating ? '' : 'Sin rating esta temporada · '}${sub}</div>
-			${peak > rating ? `<div class="cs2ps-peak" title="Máximo entre las partidas registradas en Leetify">Máx. registrado: <b style="color:${premierColor(peak)}">${num(peak)}</b></div>` : ''}
+			${peak > rating ? peakRow(premierHtml(peak, true), 'Máximo entre las partidas registradas en Leetify') : ''}
 			<a class="cs2ps-leetify" href="${link}" target="_blank">View on Leetify</a>
 		</div>
 	</div>`;
@@ -249,22 +270,17 @@ function renderFaceit(faceit: FaceitResult, leetify: Wrapped<LeetifyProfile>) {
 	);
 	const tag = url ? 'a' : 'div';
 	const href = url ? ` href="${esc(url)}" target="_blank"` : '';
-	const color = faceitColor(level);
 	level = Math.min(10, Math.max(1, Math.round(level)));
 	const peakLevel = faceitPeakLevel(leetify.body);
-	const icon = FACEIT_LEVEL_ICONS[level];
 	// Si la imagen oficial no carga, se muestra el nivel en un círculo con el color de FACEIT
-	const fallback = `<div class="cs2ps-level" style="color:${color};border-color:${color}${icon ? ';display:none' : ''}">${level}</div>`;
-	const badge = icon
-		? `<img class="cs2ps-level-img" src="${icon}" alt="Nivel ${level}" title="Nivel ${level} de FACEIT" referrerpolicy="no-referrer">${fallback}`
-		: fallback;
+	const badge = faceitBadge(level);
 
 	return `<${tag} class="cs2ps-card"${href}>
 		${badge}
 		<div class="cs2ps-main">
 			<div class="cs2ps-label">FACEIT${nickname ? ` · <span class="cs2ps-nick">${esc(nickname)}</span>` : ''}</div>
 			<div class="cs2ps-sub">${sub}${source === 'Leetify' ? ' <span title="Dato informado por Leetify">ⓛ</span>' : ''}</div>
-			${peakLevel > level ? `<div class="cs2ps-peak" title="Máximo entre las partidas de FACEIT registradas en Leetify">Máx. registrado: <b style="color:${faceitColor(peakLevel)}">nivel ${peakLevel}</b></div>` : ''}
+			${peakLevel > level ? peakRow(faceitBadge(peakLevel, true), 'Nivel máximo entre las partidas de FACEIT registradas en Leetify') : ''}
 		</div>
 	</${tag}>`;
 }
@@ -322,8 +338,8 @@ async function render(steamid: string) {
 	box.innerHTML = `
 		<div class="cs2ps-header">Counter-Strike 2 <small>${subtitle}</small></div>
 		${toggles.showPremier ? renderPremier(steamid, leetify) : ''}
-		${toggles.showPremier || leetifyUsedForFaceit(faceit, leetify) ? '<div class="cs2ps-credit"><a href="https://leetify.com/" target="_blank">Data Provided by Leetify</a></div>' : ''}
 		${toggles.showFaceit ? renderFaceit(faceit, leetify) : ''}
+		${toggles.showPremier || leetifyUsedForFaceit(faceit, leetify) || faceitPeakLevel(leetify.body) > 0 ? '<div class="cs2ps-credit"><a href="https://leetify.com/" target="_blank">Data Provided by Leetify</a></div>' : ''}
 	`;
 
 	// Si el ícono oficial de FACEIT no carga, se muestra el nivel en un círculo
