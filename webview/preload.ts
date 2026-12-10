@@ -1,0 +1,291 @@
+/**
+ * CS2 Profile Stats: se inyecta en los perfiles de Steam (steamcommunity.com)
+ * y agrega en la columna derecha un bloque con Premier (Leetify) y FACEIT.
+ */
+
+const BOX_ID = 'cs2ps-box';
+
+type Wrapped<T> = { status: number; body: T | null; error: string | null };
+
+type LeetifyProfile = {
+	name?: string;
+	winrate?: number;
+	total_matches?: number;
+	privacy_mode?: string;
+	ranks?: { premier?: number | null; faceit?: number | null; faceit_elo?: number | null; leetify?: number | null };
+};
+
+type Toggles = { showPremier: boolean; showFaceit: boolean };
+
+type FaceitResult = {
+	player: {
+		nickname?: string;
+		faceit_url?: string;
+		games?: { cs2?: { skill_level?: number; faceit_elo?: number } };
+	} | null;
+	stats: { lifetime?: Record<string, string> } | null;
+	error: string | null;
+};
+
+const asObject = <T,>(v: unknown): T => (typeof v === 'string' ? JSON.parse(v) : v) as T;
+
+/* ---------- Perfil y SteamID ---------- */
+
+function isProfileRoot() {
+	return /^https:\/\/steamcommunity\.com\/(id|profiles)\/[^/]+\/?(\?.*)?$/.test(location.href);
+}
+
+function getSteamId(): string | null {
+	const fromGlobal = (window as any).g_rgProfileData?.steamid;
+	if (typeof fromGlobal === 'string' && /^\d{17}$/.test(fromGlobal)) return fromGlobal;
+
+	const fromUrl = location.pathname.match(/^\/profiles\/(\d{17})/);
+	if (fromUrl) return fromUrl[1];
+
+	const fromHtml = document.documentElement.innerHTML.match(/"steamid":"(\d{17})"/);
+	return fromHtml ? fromHtml[1] : null;
+}
+
+/* ---------- Colores como en CS2 / FACEIT ---------- */
+
+function premierColor(rating: number) {
+	if (rating >= 30000) return '#fdd835'; // dorado
+	if (rating >= 25000) return '#eb4b4b'; // rojo
+	if (rating >= 20000) return '#d32ce6'; // rosa
+	if (rating >= 15000) return '#8847ff'; // violeta
+	if (rating >= 10000) return '#4b69ff'; // azul
+	if (rating >= 5000) return '#5e98d9'; // celeste
+	return '#b0c3d9'; // gris
+}
+
+/**
+ * Íconos oficiales de nivel de FACEIT, tal como los publica FACEIT en su
+ * centro de ayuda (support.faceit.com). No se incluyen copias en el plugin.
+ */
+const FACEIT_LEVEL_ICONS: Record<number, string> = {
+	1: 'https://support.faceit.com/hc/article_attachments/10525200575516',
+	2: 'https://support.faceit.com/hc/article_attachments/10525189649308',
+	3: 'https://support.faceit.com/hc/article_attachments/10525200576796',
+	4: 'https://support.faceit.com/hc/article_attachments/10525185037724',
+	5: 'https://support.faceit.com/hc/article_attachments/10525215800860',
+	6: 'https://support.faceit.com/hc/article_attachments/10525245409692',
+	7: 'https://support.faceit.com/hc/article_attachments/10525185034012',
+	8: 'https://support.faceit.com/hc/article_attachments/10525189648796',
+	9: 'https://support.faceit.com/hc/article_attachments/10525200576028',
+	10: 'https://support.faceit.com/hc/article_attachments/10525189646876',
+};
+
+function faceitColor(level: number) {
+	if (level >= 10) return '#fe1f00';
+	if (level >= 8) return '#ff6309';
+	if (level >= 4) return '#ffc800';
+	if (level >= 2) return '#1ce400';
+	return '#eeeeee';
+}
+
+const num = (n: number) => n.toLocaleString('en-US');
+
+/** Escapa texto que viene de APIs externas antes de insertarlo en el HTML */
+const esc = (v: unknown) =>
+	String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** Solo se aceptan enlaces https a los sitios esperados */
+const safeUrl = (url: string | null | undefined, hosts: string[]) => {
+	try {
+		const u = new URL(url ?? '');
+		return u.protocol === 'https:' && hosts.some((h) => u.hostname === h || u.hostname.endsWith('.' + h)) ? u.toString() : null;
+	} catch {
+		return null;
+	}
+};
+
+/* ---------- Render ---------- */
+
+function injectStyles() {
+	if (document.getElementById('cs2ps-styles')) return;
+	const style = document.createElement('style');
+	style.id = 'cs2ps-styles';
+	style.textContent = `
+		#${BOX_ID} { margin-bottom: 16px; font-family: "Motiva Sans", Arial, Helvetica, sans-serif; }
+		#${BOX_ID} .cs2ps-header { font-size: 16px; color: #fff; font-weight: 300; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: baseline; }
+		#${BOX_ID} .cs2ps-header small { font-size: 11px; color: #8f98a0; }
+		#${BOX_ID} .cs2ps-card { background: rgba(0, 0, 0, 0.3); border-radius: 3px; padding: 10px 12px; margin-bottom: 6px; display: flex; align-items: center; gap: 12px; text-decoration: none; transition: background .15s; }
+		#${BOX_ID} a.cs2ps-card:hover { background: rgba(255, 255, 255, 0.06); }
+		#${BOX_ID} .cs2ps-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #8f98a0; }
+		#${BOX_ID} .cs2ps-sub { font-size: 12px; color: #8f98a0; margin-top: 2px; }
+		#${BOX_ID} .cs2ps-sub b { color: #c6d4df; font-weight: normal; }
+		#${BOX_ID} .cs2ps-main { flex: 1; min-width: 0; }
+		#${BOX_ID} .cs2ps-premier { font-size: 22px; font-weight: bold; font-style: italic; padding: 0 10px; line-height: 30px;
+			clip-path: polygon(8% 0, 100% 0, 92% 100%, 0 100%); background: rgba(255,255,255,.08); }
+		#${BOX_ID} .cs2ps-premier small { font-size: 15px; }
+		#${BOX_ID} .cs2ps-nick { color: #c6d4df; text-transform: none; letter-spacing: 0; }
+		#${BOX_ID} .cs2ps-level-img { width: 40px; height: 40px; object-fit: contain; flex: none; }
+		#${BOX_ID} .cs2ps-level { width: 34px; height: 34px; border-radius: 50%; border: 3px solid; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: bold; box-sizing: border-box; flex: none; }
+		#${BOX_ID} .cs2ps-empty { font-size: 12px; color: #8f98a0; }
+		#${BOX_ID} .cs2ps-empty a { color: #66c0f4; }
+		#${BOX_ID} .cs2ps-loading { font-size: 12px; color: #8f98a0; padding: 10px 12px; background: rgba(0,0,0,.3); border-radius: 3px; }
+	`;
+	document.head.appendChild(style);
+}
+
+function premierHtml(rating: number) {
+	const s = num(rating);
+	const cut = s.lastIndexOf(',');
+	const pretty = cut > 0 ? `${s.slice(0, cut)}<small>${s.slice(cut)}</small>` : s;
+	return `<div class="cs2ps-premier" style="color:${premierColor(rating)}">${pretty}</div>`;
+}
+
+function renderPremier(steamid: string, leetify: Wrapped<LeetifyProfile>) {
+	const link = `https://leetify.com/app/profile/${steamid}`;
+	const p = leetify.body;
+	const rating = Number(p?.ranks?.premier) || 0;
+
+	if (leetify.status !== 200 || !p) {
+		const why = leetify.status === 404 ? 'Leetify no tiene partidas de este jugador.' : 'No se pudo conectar con Leetify.';
+		return `<div class="cs2ps-card"><div class="cs2ps-main"><div class="cs2ps-label">Premier</div>
+			<div class="cs2ps-empty">${why} <a href="${link}" target="_blank">Ver en Leetify</a></div></div></div>`;
+	}
+
+	const winrate = typeof p.winrate === 'number' ? Math.round((p.winrate <= 1 ? p.winrate * 100 : p.winrate)) : null;
+	const sub = [
+		Number(p.total_matches) > 0 ? `<b>${num(Number(p.total_matches))}</b> partidas` : '',
+		winrate !== null ? `<b>${winrate}%</b> victorias` : '',
+	].filter(Boolean).join(' · ');
+
+	return `<a class="cs2ps-card" href="${link}" target="_blank">
+		${rating ? premierHtml(rating) : `<div class="cs2ps-premier" style="color:#8f98a0">---</div>`}
+		<div class="cs2ps-main">
+			<div class="cs2ps-label">Premier</div>
+			<div class="cs2ps-sub">${rating ? '' : 'Sin rating esta temporada · '}${sub || 'Datos de Leetify'}</div>
+		</div>
+	</a>`;
+}
+
+function renderFaceit(faceit: FaceitResult, leetify: Wrapped<LeetifyProfile>) {
+	const cs2 = faceit.player?.games?.cs2;
+	let level: number | null = Number(cs2?.skill_level) || null;
+	let elo: number | null = Number(cs2?.faceit_elo) || null;
+	let source = 'FACEIT';
+
+	// Sin API key de FACEIT: usar lo que informa Leetify
+	if (!level && leetify.body?.ranks?.faceit) {
+		level = Number(leetify.body.ranks.faceit) || null;
+		elo = Number(leetify.body.ranks.faceit_elo) || null;
+		source = 'Leetify';
+	}
+
+	if (!level) {
+		const msg =
+			faceit.error === 'sin_key'
+				? 'Sin cuenta de FACEIT vinculada en Leetify. Cargá tu API key de FACEIT en los ajustes para buscar directo.'
+				: faceit.error === 'key_invalida'
+					? 'La API key de FACEIT no es válida.'
+					: 'Este jugador no tiene cuenta de FACEIT.';
+		return `<div class="cs2ps-card"><div class="cs2ps-main"><div class="cs2ps-label">FACEIT</div><div class="cs2ps-empty">${msg}</div></div></div>`;
+	}
+
+	const life = faceit.stats?.lifetime ?? {};
+	const sub = [
+		elo ? `<b>${num(elo)}</b> ELO` : '',
+		Number(life['Matches']) > 0 ? `<b>${num(Number(life['Matches']))}</b> partidas` : '',
+		life['Average K/D Ratio'] ? `<b>${esc(life['Average K/D Ratio'])}</b> K/D` : '',
+		life['Win Rate %'] ? `<b>${esc(life['Win Rate %'])}%</b> victorias` : '',
+	].filter(Boolean).join(' · ');
+
+	const nickname = faceit.player?.nickname ?? '';
+	const url = safeUrl(
+		faceit.player?.faceit_url?.replace('{lang}', 'es') ?? (nickname ? `https://www.faceit.com/es/players/${encodeURIComponent(nickname)}` : null),
+		['faceit.com'],
+	);
+	const tag = url ? 'a' : 'div';
+	const href = url ? ` href="${esc(url)}" target="_blank"` : '';
+	const color = faceitColor(level);
+	level = Math.min(10, Math.max(1, Math.round(level)));
+	const icon = FACEIT_LEVEL_ICONS[level];
+	// Si la imagen oficial no carga, se muestra el nivel en un círculo con el color de FACEIT
+	const fallback = `<div class="cs2ps-level" style="color:${color};border-color:${color}${icon ? ';display:none' : ''}">${level}</div>`;
+	const badge = icon
+		? `<img class="cs2ps-level-img" src="${icon}" alt="Nivel ${level}" title="Nivel ${level} de FACEIT" referrerpolicy="no-referrer">${fallback}`
+		: fallback;
+
+	return `<${tag} class="cs2ps-card"${href}>
+		${badge}
+		<div class="cs2ps-main">
+			<div class="cs2ps-label">FACEIT${nickname ? ` · <span class="cs2ps-nick">${esc(nickname)}</span>` : ''}</div>
+			<div class="cs2ps-sub">${sub}${source === 'Leetify' ? ' <span title="Dato informado por Leetify">ⓛ</span>' : ''}</div>
+		</div>
+	</${tag}>`;
+}
+
+function mountBox(): HTMLElement | null {
+	const col = document.querySelector('.profile_rightcol');
+	if (!col) return null;
+	let box = document.getElementById(BOX_ID);
+	if (!box) {
+		box = document.createElement('div');
+		box.id = BOX_ID;
+		col.insertBefore(box, col.firstChild);
+	}
+	return box;
+}
+
+async function render(steamid: string) {
+	let toggles: Toggles = { showPremier: true, showFaceit: true };
+	try {
+		toggles = asObject<Toggles>(await backend.getToggles());
+	} catch {
+		/* si falla, se muestra todo */
+	}
+	if (!toggles.showPremier && !toggles.showFaceit) return;
+
+	const box = mountBox();
+	if (!box) return;
+	box.innerHTML = `<div class="cs2ps-header">Counter-Strike 2</div><div class="cs2ps-loading">Cargando estadísticas…</div>`;
+
+	// Leetify también aporta el nivel de FACEIT cuando no hay API key, así que se pide siempre
+	const [leetifyRaw, faceitRaw] = await Promise.all([
+		backend.getLeetify(steamid).catch((e: unknown) => ({ status: 0, body: null, error: String(e) })),
+		toggles.showFaceit
+			? backend.getFaceit(steamid).catch((e: unknown) => ({ player: null, stats: null, error: String(e) }))
+			: Promise.resolve({ player: null, stats: null, error: 'oculto' }),
+	]);
+	const leetify = asObject<Wrapped<LeetifyProfile>>(leetifyRaw);
+	const faceit = asObject<FaceitResult>(faceitRaw);
+
+	const subtitle = [toggles.showPremier ? 'Premier' : '', toggles.showFaceit ? 'FACEIT' : ''].filter(Boolean).join(' · ');
+	box.innerHTML = `
+		<div class="cs2ps-header">Counter-Strike 2 <small>${subtitle}</small></div>
+		${toggles.showPremier ? renderPremier(steamid, leetify) : ''}
+		${toggles.showFaceit ? renderFaceit(faceit, leetify) : ''}
+	`;
+
+	// Si el ícono oficial de FACEIT no carga, se muestra el nivel en un círculo
+	box.querySelectorAll<HTMLImageElement>('.cs2ps-level-img').forEach((img) =>
+		img.addEventListener(
+			'error',
+			() => {
+				img.style.display = 'none';
+				const next = img.nextElementSibling as HTMLElement | null;
+				if (next) next.style.display = 'flex';
+			},
+			{ once: true },
+		),
+	);
+}
+
+export default async function main() {
+	if (!isProfileRoot()) return;
+
+	const start = () => {
+		const steamid = getSteamId();
+		if (!steamid) {
+			console.warn('[CS2 Profile Stats] No encontré el SteamID del perfil');
+			return;
+		}
+		injectStyles();
+		render(steamid).catch((e) => console.error('[CS2 Profile Stats]', e));
+	};
+
+	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+	else start();
+}

@@ -1,0 +1,32 @@
+[plugin]
+id = "com.mauro.cs2profile"
+name = "CS2 Profile Stats"
+version = "1.0.0"
+author = "Mauro"
+description = "Muestra el rating de Premier (Leetify) y el nivel/ELO de FACEIT en los perfiles de Steam, con el estilo del cliente."
+
+[assets]
+resources = ["resources/**/*"]
+
+[backend]
+entry = "backend/main.lua"
+sources = ["backend/**/*.lua"]
+
+[frontend]
+entry = "frontend/index.tsx"
+
+[webkit]
+entry = "webview/preload.ts"
+
+[compiler]
+output_path = "auto"
+starlight_version = "1.1.7"
+
+[dev]
+auto_restart = true
+reload_steamui_when = "both"
+
+[logger]
+backend_prefix  = "BCK"
+frontend_prefix = "FRT"
+webview_prefix  = "WEB"
